@@ -2,7 +2,7 @@
   "mcpServers": {
     "local-llm-remote": {
       "type": "http",
-      "url": "https://minecraft-furnace.tail4b41c6.ts.net/mcp",
+      "url": "https://searchfortruthv2.tail4b41c6.ts.net/mcp",
       "headers": { "Authorization": "Bearer ${LOCAL_LLM_TOKEN}" }
     }
   }
