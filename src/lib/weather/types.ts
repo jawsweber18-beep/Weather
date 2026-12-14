@@ -50,6 +50,8 @@ export type HourPoint = {
   tempMaxC: number | null;
   precipMm: number | null;
   precipProb: number | null;
+  /** How hard it falls if it falls (mm per hour); null when unknown. */
+  rateMmH: number | null;
   windKmh: number | null;
   condition: Condition;
 };

@@ -216,6 +216,9 @@ function rollMembers(times: string[], members: Member[], timezone: string): { da
       tempMaxC: round1(hi),
       precipMm: round1(avg(precips) ?? 0),
       precipProb: precips.length ? Math.round((precips.filter((p) => p >= 0.1).length / precips.length) * 100) : null,
+      // Mean over the members that are wet: the all-member mean dilutes a
+      // downpour that only some members place here into a drizzle.
+      rateMmH: wetRate(precips),
       windKmh: winds.length ? round1(avg(winds) ?? 0) : null,
       condition: consensusCondition(codes.map((c) => conditionFromWmo(c))),
     });
@@ -365,6 +368,8 @@ async function loadMet(latitude: number, longitude: number, timezone: string, si
         tempMaxC: temp == null ? null : round1(temp),
         precipMm: hourPrecip == null ? null : round1(hourPrecip),
         precipProb: null,
+        // Only the 1-hour blocks give a true rate; 6/12-hour totals would read as downpours.
+        rateMmH: hourPrecip != null && span === 1 ? round1(hourPrecip) : null,
         windKmh: wind == null ? null : round1(wind),
         condition,
       });
@@ -520,6 +525,7 @@ function nwsHours(periods: unknown[], timezone: string): HourPoint[] {
       tempMaxC: tempC == null ? null : round1(tempC),
       precipMm: null,
       precipProb: pop,
+      rateMmH: null,
       windKmh: wind == null ? null : round1(wind),
       condition: conditionFromText(str(rec?.shortForecast)),
     });
@@ -560,6 +566,13 @@ async function readObservation(stationsBody: unknown, signal: AbortSignal): Prom
     }
   }
   return null;
+}
+
+function wetRate(precips: number[]): number | null {
+  const wet = precips.filter((p) => p >= 0.1);
+  if (!precips.length) return null;
+  if (!wet.length) return 0;
+  return round1(wet.reduce((s, n) => s + n, 0) / wet.length);
 }
 
 function rollupDays(hours: HourPoint[]): DayPoint[] {

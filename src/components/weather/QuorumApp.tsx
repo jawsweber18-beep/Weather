@@ -9,6 +9,9 @@ import {
   cardinal,
   formatPercent,
   formatPrecip,
+  formatRate,
+  INTENSITY_LABEL,
+  intensityFor,
   formatPressure,
   formatTemp,
   formatWind,
@@ -35,6 +38,7 @@ import type { Briefing, Place, SourceForecast, Units } from "@/lib/weather/types
 import type { HourlyChart } from "@/components/weather/HourlyChart";
 import type { RadarMap } from "@/components/weather/RadarMap";
 import { AccountMenu } from "@/components/weather/AccountMenu";
+import { IntensityKey } from "@/components/weather/HourlyChart";
 
 function applyTheme(next: ThemeChoice) {
   document.documentElement.dataset.theme = next;
@@ -278,7 +282,8 @@ export function QuorumApp() {
                     {!selected || selected === today ? "Coming hours" : `${formatDayName(selected, today)} by hour`}
                   </h2>
                   <p className="mt-1 text-sm text-muted">
-                    The line is the median. The band is how far the offices sit apart. Bars are the chance of precipitation.
+                    The line is the median. The band is how far the offices sit apart. Bar height is the chance of
+                    precipitation; colour is how hard it falls if it does.
                   </p>
                   <div className="mt-3">
                     {phase === "loading" && !briefing ? (
@@ -289,6 +294,7 @@ export function QuorumApp() {
                       <div className="h-56 rounded-2xl bg-line/60" />
                     )}
                   </div>
+                  {Chart && points.length >= 2 ? <IntensityKey /> : null}
                 </section>
 
                 <section className="desk-card mt-4 p-3 md:p-4">
@@ -313,6 +319,7 @@ export function QuorumApp() {
                   <p className={clsx("mt-1 text-sm", agreement.tone === "wide" ? "text-warn" : "text-muted")}>
                     {agreement.label}. {agreement.detail}
                   </p>
+                  <PeakRateNote rate={selectedDay?.peakRateMmH ?? null} units={units} />
                   <SpreadRail
                     day={selectedDay}
                     sources={sources}
@@ -545,6 +552,7 @@ function DayStrip({
             <span className={clsx("text-xs tabular-nums", on ? "text-surface/80" : "text-muted")}>
               {day.precipProb != null ? formatPercent(day.precipProb) : formatPrecip(day.precipMm, units)}
             </span>
+            <IntensityTag rate={day.peakRateMmH} on={on} />
           </button>
         );
       })}
@@ -879,5 +887,32 @@ function LocateButton({ onPick }: { onPick: (place: Place) => void }) {
         </p>
       ) : null}
     </div>
+  );
+}
+
+function IntensityTag({ rate, on }: { rate: number | null; on: boolean }) {
+  const level = intensityFor(rate);
+  if (level == null || level === "none") return null;
+  return (
+    <span
+      className={clsx(
+        "text-xs font-medium",
+        on ? "text-surface" : level === "violent" ? "text-warn" : level === "heavy" ? "text-accent" : "text-muted",
+      )}
+    >
+      {INTENSITY_LABEL[level]}
+    </span>
+  );
+}
+
+function PeakRateNote({ rate, units }: { rate: number | null; units: Units }) {
+  const level = intensityFor(rate);
+  if (level == null) return null;
+  return (
+    <p className={clsx("mt-1 text-sm", level === "heavy" || level === "violent" ? "text-warn" : "text-muted")}>
+      {level === "none"
+        ? "No meaningful rain in any hour."
+        : `Heaviest hour: ${INTENSITY_LABEL[level].toLowerCase()}, about ${formatRate(rate, units)} if it falls.`}
+    </p>
   );
 }
