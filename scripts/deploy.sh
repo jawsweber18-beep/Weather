@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Update and restart Quorum on the home server (no Docker).
+#
+#   ./scripts/deploy.sh                    pull main, build, restart, check it's up
+#   ./scripts/deploy.sh --install-systemd  also create a systemd service (run once, needs sudo)
+#
+# Reads settings from .env next to package.json (BETTER_AUTH_URL,
+# BETTER_AUTH_SECRET, PGLITE_DATA_DIR, PORT). Restarts whichever way the app
+# is already run: the systemd service "quorum", the pm2 process "quorum", or
+# else a background process this script manages (pid in .quorum.pid).
+set -euo pipefail
+
+# Everything runs inside main(), so bash has read the whole file before
+# `git pull` can replace it.
+main() {
+
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SERVICE="${QUORUM_SERVICE:-quorum}"
+BRANCH="${QUORUM_BRANCH:-main}"
+cd "$APP_DIR"
+
+say() { printf '\n==> %s\n' "$*"; }
+die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
+
+# --- checks ------------------------------------------------------------------
+[ -f .env ] || die ".env is missing in $APP_DIR (see SELF_HOSTING.md)."
+for key in BETTER_AUTH_URL BETTER_AUTH_SECRET PGLITE_DATA_DIR; do
+  grep -Eq "^${key}=.+" .env || die "$key is not set in .env."
+done
+PORT="$(grep -E '^PORT=' .env | tail -1 | cut -d= -f2- || true)"
+PORT="${PORT:-3000}"
+
+node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+[ "$node_major" -ge 22 ] || die "Node.js 22 or newer is required (found: $(node -v 2>/dev/null || echo none))."
+NODE_BIN="$(command -v node)"
+
+# --- optional: create the systemd service --------------------------------------
+if [ "${1:-}" = "--install-systemd" ]; then
+  say "Creating systemd service '$SERVICE'"
+  sudo tee "/etc/systemd/system/$SERVICE.service" >/dev/null <<EOF
+[Unit]
+Description=Quorum weather app
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=$(id -un)
+WorkingDirectory=$APP_DIR
+ExecStart=$NODE_BIN --env-file=$APP_DIR/.env $APP_DIR/.output/server/index.mjs
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  sudo systemctl daemon-reload
+  sudo systemctl enable "$SERVICE" >/dev/null
+  # Hand over from a process this script started earlier, if any.
+  if [ -f .quorum.pid ] && kill -0 "$(cat .quorum.pid)" 2>/dev/null; then
+    kill "$(cat .quorum.pid)" && rm -f .quorum.pid
+  fi
+fi
+
+# --- update ---------------------------------------------------------------------
+[ -z "$(git status --porcelain --untracked-files=no)" ] ||
+  die "There are local changes to tracked files; commit or discard them first (git status)."
+
+say "Pulling $BRANCH"
+before="$(git rev-parse HEAD)"
+git fetch origin "$BRANCH"
+git checkout -q "$BRANCH"
+git merge --ff-only "origin/$BRANCH"
+after="$(git rev-parse HEAD)"
+if [ "$before" = "$after" ]; then
+  echo "Already up to date ($(git log -1 --format='%h %s'))."
+else
+  git log --oneline "$before..$after"
+fi
+
+say "Installing dependencies"
+npm ci --no-audit --no-fund
+
+say "Building"
+npm run build:server
+
+# --- restart --------------------------------------------------------------------
+say "Restarting"
+if systemctl list-unit-files "$SERVICE.service" 2>/dev/null | grep -q "^$SERVICE.service"; then
+  sudo systemctl restart "$SERVICE"
+  echo "Restarted systemd service '$SERVICE'."
+elif command -v pm2 >/dev/null && pm2 describe "$SERVICE" >/dev/null 2>&1; then
+  pm2 restart "$SERVICE" --update-env
+  echo "Restarted pm2 process '$SERVICE'."
+else
+  if [ -f .quorum.pid ] && kill -0 "$(cat .quorum.pid)" 2>/dev/null; then
+    kill "$(cat .quorum.pid)"
+    sleep 1
+  fi
+  nohup "$NODE_BIN" --env-file=.env .output/server/index.mjs >>quorum.log 2>&1 &
+  echo $! >.quorum.pid
+  echo "Started in the background (pid $(cat .quorum.pid), log: $APP_DIR/quorum.log)."
+  echo "It won't come back after a reboot; run '$0 --install-systemd' once to fix that."
+fi
+
+# --- health check -----------------------------------------------------------------
+say "Checking it's up on port $PORT"
+for _ in $(seq 1 30); do
+  if curl -fsS -o /dev/null "http://127.0.0.1:$PORT/login"; then
+    echo "Quorum is up: $(git log -1 --format='%h %s')"
+    exit 0
+  fi
+  sleep 1
+done
+die "The app didn't answer on port $PORT within 30 seconds. Check the logs (journalctl -u $SERVICE, pm2 logs $SERVICE, or quorum.log)."
+}
+
+main "$@"
