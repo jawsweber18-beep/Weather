@@ -1,7 +1,7 @@
 services:
-  quorum:
+  weather:
     build: .
-    container_name: quorum-weather
+    container_name: weather
     ports:
       - "3000:3000"
     environment:
@@ -10,8 +10,8 @@ services:
       # Long random string; keeps people signed in across restarts.
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
     volumes:
-      - quorum-data:/data
+      - weather-data:/data
     restart: unless-stopped
 
 volumes:
-  quorum-data:
+  weather-data:

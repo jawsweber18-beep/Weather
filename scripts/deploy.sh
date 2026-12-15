@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Update and restart Quorum on the home server (no Docker).
+# Update and restart the weather app on the home server (no Docker).
 #
 #   ./scripts/deploy.sh                    pull main, build, restart, check it's up
 #   ./scripts/deploy.sh --install-systemd  also create a systemd service (run once, needs sudo)
 #
 # Reads settings from .env next to package.json (BETTER_AUTH_URL,
 # BETTER_AUTH_SECRET, PGLITE_DATA_DIR, PORT). Restarts whichever way the app
-# is already run: the systemd service "quorum", the pm2 process "quorum", or
-# else a background process this script manages (pid in .quorum.pid).
+# is already run: the systemd service "weather", the pm2 process "weather", or
+# else a background process this script manages (pid in .weather.pid).
 set -euo pipefail
 
 # Everything runs inside main(), so bash has read the whole file before
@@ -15,8 +15,9 @@ set -euo pipefail
 main() {
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SERVICE="${QUORUM_SERVICE:-quorum}"
-BRANCH="${QUORUM_BRANCH:-main}"
+# QUORUM_SERVICE is the older name for WEATHER_SERVICE.
+SERVICE="${WEATHER_SERVICE:-${QUORUM_SERVICE:-weather}}"
+BRANCH="${WEATHER_BRANCH:-${QUORUM_BRANCH:-main}}"
 cd "$APP_DIR"
 
 say() { printf '\n==> %s\n' "$*"; }
@@ -50,7 +51,7 @@ if [ "${1:-}" = "--install-systemd" ]; then
   say "Creating systemd service '$SERVICE'"
   sudo tee "/etc/systemd/system/$SERVICE.service" >/dev/null <<EOF
 [Unit]
-Description=Quorum weather app
+Description=Weather app
 After=network-online.target
 Wants=network-online.target
 
@@ -67,8 +68,8 @@ EOF
   sudo systemctl daemon-reload
   sudo systemctl enable "$SERVICE" >/dev/null
   # Hand over from a process this script started earlier, if any.
-  if [ -f .quorum.pid ] && kill -0 "$(cat .quorum.pid)" 2>/dev/null; then
-    kill "$(cat .quorum.pid)" && rm -f .quorum.pid
+  if [ -f .weather.pid ] && kill -0 "$(cat .weather.pid)" 2>/dev/null; then
+    kill "$(cat .weather.pid)" && rm -f .weather.pid
   fi
 fi
 
@@ -103,26 +104,26 @@ elif command -v pm2 >/dev/null && pm2 describe "$SERVICE" >/dev/null 2>&1; then
   pm2 restart "$SERVICE" --update-env
   echo "Restarted pm2 process '$SERVICE'."
 else
-  if [ -f .quorum.pid ] && kill -0 "$(cat .quorum.pid)" 2>/dev/null; then
-    kill "$(cat .quorum.pid)"
+  if [ -f .weather.pid ] && kill -0 "$(cat .weather.pid)" 2>/dev/null; then
+    kill "$(cat .weather.pid)"
     sleep 1
   fi
-  nohup "$NODE_BIN" --env-file=.env .output/server/index.mjs >>quorum.log 2>&1 &
-  echo $! >.quorum.pid
-  echo "Started in the background (pid $(cat .quorum.pid), log: $APP_DIR/quorum.log)."
+  nohup "$NODE_BIN" --env-file=.env .output/server/index.mjs >>weather.log 2>&1 &
+  echo $! >.weather.pid
+  echo "Started in the background (pid $(cat .weather.pid), log: $APP_DIR/weather.log)."
   echo "It won't come back after a reboot; run '$0 --install-systemd' once to fix that."
 fi
 
 # --- health check -----------------------------------------------------------------
 say "Checking it's up on port $PORT"
 for _ in $(seq 1 30); do
-  if curl -fsS -o /dev/null "http://127.0.0.1:$PORT/login"; then
-    echo "Quorum is up: $(git log -1 --format='%h %s')"
+  if curl -fs -o /dev/null "http://127.0.0.1:$PORT/login"; then
+    echo "The app is up: $(git log -1 --format='%h %s')"
     exit 0
   fi
   sleep 1
 done
-die "The app didn't answer on port $PORT within 30 seconds. Check the logs (journalctl -u $SERVICE, pm2 logs $SERVICE, or quorum.log)."
+die "The app didn't answer on port $PORT within 30 seconds. Check the logs (journalctl -u $SERVICE, pm2 logs $SERVICE, or weather.log)."
 }
 
 main "$@"

@@ -1,11 +1,9 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
-import { AuthProvider } from "@/lib/auth/provider";
-import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import appCss from "../styles.css?url";
 
-const APP_NAME = "Quorum";
+const APP_NAME = "Weather";
 
-const THEME_BOOT = `(function(){try{var t=localStorage.getItem("quorum.theme");if(t!=="light"&&t!=="dark"){t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}var root=document.documentElement;root.dataset.theme=t;var meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute("content",t==="dark"?"#12110f":"#efe9dc")}catch(e){}})();`;
+const THEME_BOOT = `(function(){try{var t=localStorage.getItem("weather.theme");if(t!=="light"&&t!=="dark"){t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}var root=document.documentElement;root.dataset.theme=t;var meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute("content",t==="dark"?"#12110f":"#efe9dc")}catch(e){}})();`;
 
 export const Route = createRootRoute({
   head: () => ({
@@ -16,7 +14,7 @@ export const Route = createRootRoute({
       {
         name: "description",
         content:
-          "Quorum reads several weather forecasts side by side — global ensembles and national offices — and shows the radar.",
+          "Reads several weather forecasts side by side — global ensembles and national offices — and shows the radar.",
       },
       { name: "theme-color", content: "#efe9dc" },
     ],
@@ -29,8 +27,8 @@ export const Route = createRootRoute({
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Outfit:wght@400;500;600&display=swap",
       },
-      { rel: "manifest", href: "/__grok/manifest.webmanifest" },
-      { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/icon-180.png" },
     ],
   }),
   component: () => (
@@ -40,10 +38,7 @@ export const Route = createRootRoute({
         <HeadContent />
       </head>
       <body>
-        <PreviewHostBridge />
-        <AuthProvider>
-          <Outlet />
-        </AuthProvider>
+        <Outlet />
         <Scripts />
       </body>
     </html>

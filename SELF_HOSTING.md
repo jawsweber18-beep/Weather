@@ -1,6 +1,6 @@
-# Running Quorum on a home server
+# Running the weather app on a home server
 
-Quorum needs no weather API keys. It does need sign-in settings, and it keeps
+The app needs no weather API keys. It does need sign-in settings, and it keeps
 accounts and settings in a small database stored in a Docker volume.
 
 Sign-in is **invite-only**: nobody can create an account from the website.
@@ -40,16 +40,16 @@ accounts:
 
 ```sh
 docker compose stop
-docker compose run --rm quorum npm run users -- add you@example.com 'a-strong-password' "Your Name"
+docker compose run --rm weather npm run users -- add you@example.com 'a-strong-password' "Your Name"
 docker compose start
 ```
 
 Other commands (same `stop` / `run` / `start` pattern):
 
 ```sh
-docker compose run --rm quorum npm run users -- list
-docker compose run --rm quorum npm run users -- passwd you@example.com 'new-password'
-docker compose run --rm quorum npm run users -- remove someone@example.com
+docker compose run --rm weather npm run users -- list
+docker compose run --rm weather npm run users -- passwd you@example.com 'new-password'
+docker compose run --rm weather npm run users -- remove someone@example.com
 ```
 
 ## Updating
@@ -58,7 +58,7 @@ docker compose run --rm quorum npm run users -- remove someone@example.com
 git pull && docker compose up -d --build
 ```
 
-Accounts and settings live in the `quorum-data` volume and survive updates.
+Accounts and settings live in the `weather-data` volume and survive updates.
 
 ## What gets saved per account
 

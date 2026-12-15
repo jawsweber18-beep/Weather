@@ -77,11 +77,11 @@ export function cityGuessFromTimezone(timeZone: string): string | null {
   return city || null;
 }
 
-const PLACE_KEY = "quorum.place";
-const RECENT_KEY = "quorum.recent";
-const UNITS_KEY = "quorum.units";
-const THEME_KEY = "quorum.theme";
-const HIDDEN_KEY = "quorum.hidden";
+const PLACE_KEY = "weather.place";
+const RECENT_KEY = "weather.recent";
+const UNITS_KEY = "weather.units";
+const THEME_KEY = "weather.theme";
+const HIDDEN_KEY = "weather.hidden";
 
 export type ThemeChoice = "light" | "dark";
 

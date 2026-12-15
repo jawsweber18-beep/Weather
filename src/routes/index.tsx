@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { QuorumApp } from "@/components/weather/QuorumApp";
-import { RedirectToSignIn } from "@/lib/auth/gates";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { WeatherApp } from "@/components/weather/WeatherApp";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { syncPrefsFromAccount } from "@/lib/weather/prefs";
 
@@ -26,7 +25,7 @@ function Home() {
   }, [userId]);
 
   if (isPending) return null;
-  if (!user) return <RedirectToSignIn />;
+  if (!user) return <Navigate to="/login" />;
   if (!synced) return null;
-  return <QuorumApp />;
+  return <WeatherApp />;
 }

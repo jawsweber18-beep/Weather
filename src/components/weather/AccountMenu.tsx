@@ -7,7 +7,7 @@ import { clearLocalPrefs } from "@/lib/weather/prefs";
 export function AccountMenu() {
   const user = useCurrentUser();
   const [busy, setBusy] = useState(false);
-  if (!user || user.isDevFallback) return null;
+  if (!user) return null;
   const label = user.displayName || user.primaryEmail || "Account";
 
   return (
