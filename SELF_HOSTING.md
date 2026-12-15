@@ -65,7 +65,20 @@ Accounts and settings live in the `quorum-data` volume and survive updates.
 Your current place, recent places, °F/°C, light/dark theme, and which forecast
 sources you switched off. They follow you to any device you sign in on.
 
-## Without Docker (Node.js 22+)
+## Without Docker: deploy script (Node.js 22+)
+
+With `.env` in place (`BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`,
+`PGLITE_DATA_DIR`, `PORT`), every update is one command:
+
+```sh
+./scripts/deploy.sh
+```
+
+It pulls `main`, installs, builds, restarts and checks the app answers. Run
+`./scripts/deploy.sh --install-systemd` once to make it a systemd service that
+starts on boot.
+
+## Without Docker: by hand
 
 ```sh
 npm ci
