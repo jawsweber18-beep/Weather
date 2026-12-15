@@ -23,11 +23,22 @@ say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
 # --- checks ------------------------------------------------------------------
-[ -f .env ] || die ".env is missing in $APP_DIR (see SELF_HOSTING.md)."
-for key in BETTER_AUTH_URL BETTER_AUTH_SECRET PGLITE_DATA_DIR; do
-  grep -Eq "^${key}=.+" .env || die "$key is not set in .env."
-done
-PORT="$(grep -E '^PORT=' .env | tail -1 | cut -d= -f2- || true)"
+has_service=false
+if systemctl list-unit-files "$SERVICE.service" 2>/dev/null | grep -q "^$SERVICE.service"; then
+  has_service=true
+fi
+if [ -f .env ]; then
+  for key in BETTER_AUTH_URL BETTER_AUTH_SECRET PGLITE_DATA_DIR; do
+    grep -Eq "^${key}=.+" .env || die "$key is not set in .env."
+  done
+  PORT="$(grep -E '^PORT=' .env | tail -1 | cut -d= -f2- || true)"
+elif $has_service && [ "${1:-}" != "--install-systemd" ]; then
+  # Settings live in the systemd service (Environment= lines or a drop-in).
+  echo "No .env; using the settings of the systemd service '$SERVICE'."
+  PORT="$(systemctl show "$SERVICE" -p Environment --value | tr ' ' '\n' | sed -n 's/^PORT=//p' | tail -1)"
+else
+  die ".env is missing in $APP_DIR (see SELF_HOSTING.md)."
+fi
 PORT="${PORT:-3000}"
 
 node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
@@ -85,7 +96,7 @@ npm run build:server
 
 # --- restart --------------------------------------------------------------------
 say "Restarting"
-if systemctl list-unit-files "$SERVICE.service" 2>/dev/null | grep -q "^$SERVICE.service"; then
+if $has_service || [ "${1:-}" = "--install-systemd" ]; then
   sudo systemctl restart "$SERVICE"
   echo "Restarted systemd service '$SERVICE'."
 elif command -v pm2 >/dev/null && pm2 describe "$SERVICE" >/dev/null 2>&1; then
