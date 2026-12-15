@@ -17,11 +17,11 @@ export type Prefs = {
 };
 
 const KEYS: Record<keyof Prefs, string> = {
-  place: "quorum.place",
-  recent: "quorum.recent",
-  units: "quorum.units",
-  theme: "quorum.theme",
-  hidden: "quorum.hidden",
+  place: "weather.place",
+  recent: "weather.recent",
+  units: "weather.units",
+  theme: "weather.theme",
+  hidden: "weather.hidden",
 };
 
 const MAX_BYTES = 16_000;

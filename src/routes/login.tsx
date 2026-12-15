@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { authClient } from "@/lib/auth/client";
+import { Mark } from "@/components/weather/WeatherApp";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
 export const Route = createFileRoute("/login")({ component: Login });
@@ -12,7 +13,7 @@ function Login() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (!isPending && user && !user.isDevFallback) return <Navigate to="/" />;
+  if (!isPending && user) return <Navigate to="/" />;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -41,7 +42,8 @@ function Login() {
         <div className="h-1 rounded-full bg-accent" />
         <form onSubmit={submit} className="mt-6 space-y-4 rounded-card bg-surface p-6 shadow-card">
           <div>
-            <h1 className="font-display text-3xl tracking-tight">Quorum</h1>
+            <Mark />
+            <h1 className="mt-3 font-display text-2xl tracking-tight">Sign in</h1>
             <p className="mt-1 text-sm text-muted">Sign in to see your forecasts.</p>
           </div>
           <label className="block text-sm font-medium">

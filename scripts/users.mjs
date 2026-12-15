@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Manage Quorum accounts (sign-up is disabled in the app).
+ * Manage accounts (sign-up is disabled in the app).
  *
  *   npm run users -- add <email> <password> [name]
  *   npm run users -- passwd <email> <new-password>

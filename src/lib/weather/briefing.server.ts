@@ -15,7 +15,7 @@ import type {
   Spot,
 } from "./types";
 
-const UA = "QuorumWeather/1.0 (multi-model weather briefing)";
+const UA = "SelfHostedWeather/1.0 (multi-model weather briefing)";
 
 const MODELS: { id: string; model: string; label: string; agency: string }[] = [
   { id: "ecmwf", model: "ecmwf_ifs025", label: "ECMWF", agency: "European Centre" },
