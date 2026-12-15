@@ -10,6 +10,8 @@ export type ConsensusDay = {
   precipMm: number | null;
   precipProb: number | null;
   windKmh: number | null;
+  /** Heaviest hourly rate expected that day (median of the offices, hour by hour). */
+  peakRateMmH: number | null;
   condition: Condition;
   reporting: number;
 };
@@ -22,6 +24,7 @@ export type ChartPoint = {
   bandBase: number | null;
   band: number | null;
   pop: number | null;
+  rate: number | null;
 };
 
 export function activeSources(sources: SourceForecast[], enabled: ReadonlySet<string>): SourceForecast[] {
@@ -59,6 +62,7 @@ export function buildDays(sources: SourceForecast[], enabled: ReadonlySet<string
       precipMm: median(precips),
       precipProb: mean(pops),
       windKmh: median(winds),
+      peakRateMmH: peakRate(use, date),
       condition: consensusCondition(rows.map((d) => d.condition)),
       reporting: rows.length,
     };
@@ -123,6 +127,7 @@ export function buildChart(
     }
     const temps = rows.map((h) => h.tempC).filter((v): v is number => v != null);
     const pops = rows.map((h) => h.precipProb).filter((v): v is number => v != null);
+    const rates = rows.map((h) => h.rateMmH).filter((v): v is number => v != null);
     const mid = median(temps);
     const lo = temps.length ? Math.min(...temps) : null;
     const hi = temps.length ? Math.max(...temps) : null;
@@ -136,6 +141,25 @@ export function buildChart(
       bandBase,
       band: bandBase != null && bandTop != null ? Math.max(0, bandTop - bandBase) : null,
       pop: mean(pops),
+      rate: median(rates),
     };
   });
+}
+
+function peakRate(use: SourceForecast[], date: string): number | null {
+  const byHour = new Map<string, number[]>();
+  for (const source of use) {
+    for (const hour of source.hours) {
+      if (!hour.time.startsWith(date) || hour.rateMmH == null) continue;
+      const list = byHour.get(hour.time) ?? [];
+      list.push(hour.rateMmH);
+      byHour.set(hour.time, list);
+    }
+  }
+  let peak: number | null = null;
+  for (const list of byHour.values()) {
+    const mid = median(list);
+    if (mid != null && (peak == null || mid > peak)) peak = mid;
+  }
+  return peak;
 }

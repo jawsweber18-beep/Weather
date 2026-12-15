@@ -50,6 +50,8 @@ export type HourPoint = {
   tempMaxC: number | null;
   precipMm: number | null;
   precipProb: number | null;
+  /** How hard it falls if it falls (mm per hour); null when unknown. */
+  rateMmH: number | null;
   windKmh: number | null;
   condition: Condition;
 };
@@ -86,15 +88,20 @@ export type Briefing = {
 };
 
 export type RadarFrame = {
+  /** Valid time, unix seconds. */
   time: number;
-  path: string;
-  kind: "past" | "nowcast";
+  /** Leaflet tile URL template ({z}/{x}/{y}). */
+  tile: string;
+  /** Highest zoom the tile server draws; Leaflet upscales beyond it. */
+  maxNativeZoom: number;
+  kind: "past" | "nowcast" | "forecast";
 };
 
 export type RadarPack = {
-  host: string;
   frames: RadarFrame[];
   error: string | null;
+  /** Why there are no forecast frames, when there could have been. */
+  forecastNote: string | null;
 };
 
 export type BriefingInput = {

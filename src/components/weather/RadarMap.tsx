@@ -9,12 +9,14 @@ import type { RadarFrame } from "@/lib/weather/types";
 type LeafletModule = typeof import("leaflet");
 
 const BASE: Record<ThemeChoice, string> = {
-  light: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+  light:
+    "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
   dark: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
 };
 
 const LABELS: Record<ThemeChoice, string> = {
-  light: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+  light:
+    "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
   dark: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
 };
 
@@ -49,7 +51,7 @@ export function RadarMap({
   const themeRef = useRef(theme);
   themeRef.current = theme;
   const [frames, setFrames] = useState<RadarFrame[]>([]);
-  const [host, setHost] = useState("");
+  const [forecastNote, setForecastNote] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,12 +121,12 @@ export function RadarMap({
 
   useEffect(() => {
     let cancelled = false;
-    loadRadar()
+    loadRadar({ data: { latitude, longitude } })
       .then((pack) => {
         if (cancelled) return;
-        setHost(pack.host);
         setFrames(pack.frames);
         setError(pack.error);
+        setForecastNote(pack.forecastNote);
         const pastCount = pack.frames.filter((frame) => frame.kind === "past").length;
         setIndex(pastCount > 0 ? pastCount - 1 : 0);
         const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -142,19 +144,20 @@ export function RadarMap({
     const L = leafletRef.current;
     const map = mapRef.current;
     const frame = frames[index];
-    if (!L || !map || !frame || !host) return;
-    const url = `${host}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`;
+    if (!L || !map || !frame) return;
     if (!radarRef.current) {
-      radarRef.current = L.tileLayer(url, {
+      radarRef.current = L.tileLayer(frame.tile, {
         pane: "radar",
         opacity: 0.95,
         maxZoom: 12,
-        maxNativeZoom: 7,
+        maxNativeZoom: frame.maxNativeZoom,
       }).addTo(map);
     } else {
-      radarRef.current.setUrl(url);
+      // Observed and forecast tiles come from servers with different zoom limits.
+      radarRef.current.options.maxNativeZoom = frame.maxNativeZoom;
+      radarRef.current.setUrl(frame.tile);
     }
-  }, [frames, index, host, ready]);
+  }, [frames, index, ready]);
 
   useEffect(() => {
     if (!playing || frames.length < 2) return;
@@ -165,6 +168,12 @@ export function RadarMap({
   }, [playing, frames.length]);
 
   const frame = frames[index];
+  const nowIndex = frames.findIndex((item) => item.kind !== "past") - 1;
+  const hasForecast = frames.some((item) => item.kind === "forecast");
+  const nowPct =
+    hasForecast && nowIndex >= 0 && frames.length > 1
+      ? (nowIndex / (frames.length - 1)) * 100
+      : null;
 
   return (
     <div>
@@ -183,29 +192,47 @@ export function RadarMap({
         >
           {playing ? <Pause className="size-4" /> : <Play className="ml-0.5 size-4" />}
         </button>
-        <input
-          className="scrubber"
-          type="range"
-          min={0}
-          max={Math.max(0, frames.length - 1)}
-          value={Math.min(index, Math.max(0, frames.length - 1))}
-          aria-label="Radar time"
-          disabled={!frames.length}
-          onChange={(event) => {
-            setPlaying(false);
-            setIndex(Number(event.target.value));
-          }}
-        />
-        <p className="w-28 shrink-0 text-right text-sm text-muted tabular-nums">
-          {frame ? formatRadarTime(frame.time, timezone) : "—"}
+        <div className="relative flex min-w-0 flex-1 items-center">
+          {nowPct != null ? (
+            <span
+              className="pointer-events-none absolute -top-4 text-[11px] font-medium text-muted"
+              style={{ left: `${nowPct}%`, transform: "translateX(-50%)" }}
+            >
+              Now
+            </span>
+          ) : null}
+          <input
+            className="scrubber w-full"
+            type="range"
+            min={0}
+            max={Math.max(0, frames.length - 1)}
+            value={Math.min(index, Math.max(0, frames.length - 1))}
+            aria-label="Radar time"
+            disabled={!frames.length}
+            onChange={(event) => {
+              setPlaying(false);
+              setIndex(Number(event.target.value));
+            }}
+          />
+        </div>
+        <p className="w-28 shrink-0 text-right text-sm tabular-nums">
+          {frame?.kind === "forecast" ? (
+            <span className="block text-[11px] font-semibold tracking-wide text-accent uppercase">
+              Forecast
+            </span>
+          ) : null}
+          <span className="text-muted">{frame ? formatRadarTime(frame.time, timezone) : "—"}</span>
         </p>
       </div>
       <p className="mt-1 text-sm text-muted">
         {error
           ? error
-          : frame?.kind === "nowcast"
-            ? "Short-range radar nowcast — extrapolated echoes, not a model."
-            : "RainViewer radar mosaic. Drag the map, or play the last few hours."}
+          : frame?.kind === "forecast"
+            ? "Forecast: the NWS HRRR model's simulated radar, not observed echoes."
+            : frame?.kind === "nowcast"
+              ? "Short-range radar nowcast — extrapolated echoes, not a model."
+              : `Observed radar (${hasForecast ? "NWS NEXRAD" : "RainViewer"}).${hasForecast ? " Play on to see the next 6 hours." : ""}`}
+        {!error && forecastNote ? ` ${forecastNote}` : null}
       </p>
     </div>
   );

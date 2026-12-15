@@ -38,8 +38,8 @@ export const reversePlace = createServerFn({ method: "POST" })
 
 export const loadRadar = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(() => ({}))
-  .handler(async (): Promise<RadarPack> => {
+  .validator((input: { latitude: number; longitude: number }) => input)
+  .handler(async ({ data }): Promise<RadarPack> => {
     const { loadRadarData } = await import("./briefing.server.ts");
-    return loadRadarData();
+    return loadRadarData(data.latitude, data.longitude);
   });

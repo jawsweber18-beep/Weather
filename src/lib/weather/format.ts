@@ -20,6 +20,32 @@ export function formatPrecip(mm: number | null, units: Units): string {
   return mm < 10 ? `${mm.toFixed(1)} mm` : `${Math.round(mm)} mm`;
 }
 
+export type Intensity = "none" | "light" | "moderate" | "heavy" | "violent";
+
+export const INTENSITY_LABEL: Record<Intensity, string> = {
+  none: "Dry",
+  light: "Light",
+  moderate: "Moderate",
+  heavy: "Heavy",
+  violent: "Violent",
+};
+
+/** Standard rain-rate classes (AMS): light < 2.5, moderate < 7.6, heavy < 50 mm/h. */
+export function intensityFor(mmPerHour: number | null): Intensity | null {
+  if (mmPerHour == null || !Number.isFinite(mmPerHour)) return null;
+  if (mmPerHour < 0.1) return "none";
+  if (mmPerHour < 2.5) return "light";
+  if (mmPerHour < 7.6) return "moderate";
+  if (mmPerHour < 50) return "heavy";
+  return "violent";
+}
+
+export function formatRate(mmPerHour: number | null, units: Units): string {
+  if (mmPerHour == null || !Number.isFinite(mmPerHour)) return "—";
+  if (units === "f") return `${(mmPerHour / 25.4).toFixed(2)} in/h`;
+  return `${mmPerHour < 10 ? mmPerHour.toFixed(1) : Math.round(mmPerHour)} mm/h`;
+}
+
 export function formatWind(kmh: number | null, units: Units): string {
   if (kmh == null || !Number.isFinite(kmh)) return "—";
   if (units === "f") return `${Math.round(kmh / 1.60934)} mph`;
