@@ -64,3 +64,26 @@ test("a day's peak is the heaviest hour of the offices' median", () => {
   const points = buildChart(sources, enabled, ["2026-12-14T01"], "c", String, String);
   assert.equal(points[0]?.rate, 3);
 });
+
+test("HRRR frames start at the next 15-minute step and run six hours", async () => {
+  const { hrrrFrames } = await import("./briefing.server.ts");
+  const init = Date.parse("2026-12-14T22:00:00Z");
+  const now = Date.parse("2026-12-15T00:07:00Z");
+  const frames = hrrrFrames(init, now);
+  assert.equal(new Date(frames[0]!.time * 1000).toISOString(), "2026-12-15T00:15:00.000Z");
+  assert.match(frames[0]!.tile, /hrrr::REFD-F0135-202612142200\/\{z\}\/\{x\}\/\{y\}\.png$/);
+  assert.equal(new Date(frames.at(-1)!.time * 1000).toISOString(), "2026-12-15T06:00:00.000Z");
+  assert.ok(frames.every((f) => f.kind === "forecast"));
+  // Never past the run's 18-hour end.
+  const late = hrrrFrames(init, Date.parse("2026-12-15T14:00:00Z"));
+  assert.match(late.at(-1)!.tile, /F1080-/);
+});
+
+test("US observed radar runs two hours back in 10-minute steps", async () => {
+  const { nexradFrames } = await import("./briefing.server.ts");
+  const frames = nexradFrames(Date.parse("2026-12-15T00:07:00Z"));
+  assert.equal(frames.length, 13);
+  assert.match(frames.at(-1)!.tile, /ridge::USCOMP-N0Q-202612142355\//);
+  assert.match(frames[0]!.tile, /ridge::USCOMP-N0Q-202612142155\//);
+  assert.ok(frames.every((f) => f.kind === "past"));
+});

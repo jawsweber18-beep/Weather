@@ -9,6 +9,7 @@ import type {
   HourPoint,
   Observation,
   Place,
+  RadarFrame,
   RadarPack,
   SourceForecast,
   Spot,
@@ -99,28 +100,109 @@ export async function reversePlaceData(latitude: number, longitude: number): Pro
   };
 }
 
-export async function loadRadarData(): Promise<RadarPack> {
-  try {
-    const body = await fetchJson("https://api.rainviewer.com/public/weather-maps.json");
-    const rec = asRecord(body);
-    const host = str(rec?.host) || "https://tilecache.rainviewer.com";
-    const radar = asRecord(rec?.radar);
-    const past = asArray(radar?.past).map((frame) => mapFrame(frame, "past")).filter((f): f is RadarPack["frames"][number] => f != null);
-    const nowcast = asArray(radar?.nowcast)
-      .map((frame) => mapFrame(frame, "nowcast"))
-      .filter((f): f is RadarPack["frames"][number] => f != null);
-    return { host, frames: [...past, ...nowcast], error: null };
-  } catch {
-    return { host: "", frames: [], error: "Radar didn't answer." };
-  }
+export async function loadRadarData(latitude: number, longitude: number): Promise<RadarPack> {
+  const covered = inHrrrDomain(latitude, longitude);
+  const [observed, forecast] = await Promise.all([
+    // In the US, observed frames come from the same source and colour scale
+    // as the forecast, so the picture doesn't shift colours at "now".
+    covered ? Promise.resolve(nexradFrames(Date.now())) : loadObservedRadar().catch(() => null),
+    covered ? loadHrrrFrames().catch(() => null) : Promise.resolve([]),
+  ]);
+  const frames = [...(observed ?? []), ...(forecast ?? [])];
+  return {
+    frames,
+    error: frames.length ? null : "Radar didn't answer.",
+    forecastNote: !covered
+      ? "Forecast radar covers the lower 48 US states only."
+      : forecast == null
+        ? "The forecast radar didn't answer."
+        : null,
+  };
 }
 
-function mapFrame(value: unknown, kind: "past" | "nowcast"): RadarPack["frames"][number] | null {
+async function loadObservedRadar(): Promise<RadarFrame[]> {
+  const body = await fetchJson("https://api.rainviewer.com/public/weather-maps.json");
+  const rec = asRecord(body);
+  const host = str(rec?.host) || "https://tilecache.rainviewer.com";
+  const radar = asRecord(rec?.radar);
+  const frames = [
+    ...asArray(radar?.past).map((frame) => mapFrame(frame, host, "past")),
+    ...asArray(radar?.nowcast).map((frame) => mapFrame(frame, host, "nowcast")),
+  ];
+  return frames.filter((f): f is RadarFrame => f != null);
+}
+
+function mapFrame(value: unknown, host: string, kind: "past" | "nowcast"): RadarFrame | null {
   const rec = asRecord(value);
   const time = num(rec?.time);
   const path = str(rec?.path);
   if (time == null || !path) return null;
-  return { time, path, kind };
+  return { time, tile: `${host}${path}/256/{z}/{x}/{y}/2/1_1.png`, maxNativeZoom: 7, kind };
+}
+
+// HRRR simulated reflectivity from the Iowa Environmental Mesonet: the NWS
+// High-Resolution Rapid Refresh model's picture of what radar will show,
+// every 15 minutes out to 18 hours, for the contiguous US.
+const IEM = "https://mesonet.agron.iastate.edu";
+const HRRR_STEP_MIN = 15;
+const HRRR_LAST_MIN = 1080;
+// How far ahead the radar timeline runs.
+const HRRR_HORIZON_MIN = 6 * 60;
+
+const NEXRAD_LAG_MIN = 10;
+const NEXRAD_STEP_MIN = 10;
+const NEXRAD_SPAN_MIN = 120;
+
+/** Observed US radar mosaics (NWS NEXRAD via IEM) for the last two hours. */
+export function nexradFrames(nowMs: number): RadarFrame[] {
+  const fiveMin = 5 * 60000;
+  const latest = Math.floor((nowMs - NEXRAD_LAG_MIN * 60000) / fiveMin) * fiveMin;
+  const frames: RadarFrame[] = [];
+  for (let back = NEXRAD_SPAN_MIN; back >= 0; back -= NEXRAD_STEP_MIN) {
+    const ms = latest - back * 60000;
+    frames.push({
+      time: Math.round(ms / 1000),
+      tile: `${IEM}/cache/tile.py/1.0.0/ridge::USCOMP-N0Q-${utcStamp(ms)}/{z}/{x}/{y}.png`,
+      maxNativeZoom: 10,
+      kind: "past",
+    });
+  }
+  return frames;
+}
+
+function utcStamp(ms: number): string {
+  const iso = new Date(ms).toISOString();
+  return iso.slice(0, 4) + iso.slice(5, 7) + iso.slice(8, 10) + iso.slice(11, 13) + iso.slice(14, 16);
+}
+
+export function inHrrrDomain(latitude: number, longitude: number): boolean {
+  return latitude >= 21 && latitude <= 53 && longitude >= -134 && longitude <= -60;
+}
+
+async function loadHrrrFrames(): Promise<RadarFrame[]> {
+  // The 18-hour metadata file names the newest complete run (IEM's advice).
+  const meta = asRecord(await fetchJson(`${IEM}/data/gis/images/4326/hrrr/refd_1080.json`));
+  const initMs = Date.parse(str(meta?.model_init_utc) ?? "");
+  if (!Number.isFinite(initMs)) throw new Error("No HRRR run time");
+  return hrrrFrames(initMs, Date.now());
+}
+
+/** Forecast frames valid after `nowMs`, on the run's 15-minute steps. */
+export function hrrrFrames(initMs: number, nowMs: number): RadarFrame[] {
+  const stamp = utcStamp(initMs);
+  const elapsedMin = (nowMs - initMs) / 60000;
+  const first = Math.max(HRRR_STEP_MIN, Math.ceil(elapsedMin / HRRR_STEP_MIN) * HRRR_STEP_MIN);
+  const last = Math.min(HRRR_LAST_MIN, elapsedMin + HRRR_HORIZON_MIN);
+  const frames: RadarFrame[] = [];
+  for (let minute = first; minute <= last; minute += HRRR_STEP_MIN) {
+    frames.push({
+      time: Math.round((initMs + minute * 60000) / 1000),
+      tile: `${IEM}/cache/tile.py/1.0.0/hrrr::REFD-F${String(minute).padStart(4, "0")}-${stamp}/{z}/{x}/{y}.png`,
+      maxNativeZoom: 10,
+      kind: "forecast",
+    });
+  }
+  return frames;
 }
 
 async function loadEnsemble(

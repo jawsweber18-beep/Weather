@@ -300,7 +300,9 @@ export function QuorumApp() {
                 <section className="desk-card mt-4 p-3 md:p-4">
                   <div className="mb-3 flex items-baseline justify-between gap-3 px-1">
                     <h2 className="font-display text-2xl tracking-tight">Radar</h2>
-                    <p className="text-sm text-muted">Echoes, not a forecast</p>
+                    <p className="text-sm text-muted">
+                    {place.countryCode === "US" ? "Past 2 hours, then forecast" : "Past 2 hours"}
+                  </p>
                   </div>
                   {MapView && place && theme ? (
                     <MapView latitude={place.latitude} longitude={place.longitude} timezone={place.timezone} theme={theme} />
